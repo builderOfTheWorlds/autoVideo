@@ -1,0 +1,156 @@
+# autoVideo — pipeline configuration
+# Edit these values to control how videos are produced.
+
+# --- Logging ---
+logging:
+  level: debug   # TRACE | DEBUG | INFO | WARN | ERROR  (CLI --log-level overrides this)
+
+paths:
+  input_dirs:             # source videos to pull clips from (one or more absolute or relative paths)
+    - input/
+
+  # stories: stories\        # story to narrate: a directory of .txt/.md files, or a single file
+  stories: stories    # story to narrate: a directory of .txt/.md files, or a single file
+  output_dir: output      # finished videos land here
+  clips_dir: clips        # temp: extracted/normalized clips
+  work_dir: work          # temp: intermediate audio/subtitle files
+  save_base_video: false  # keep work/base_video.mp4 after encoding (true = keep for remix; false = delete to save space)
+
+# --- Target video format (everything is normalized to this) ---
+target:
+  orientation: landscape  # landscape (1920x1080) | vertical (1080x1920) | custom
+  width: 1920             # used when orientation: custom
+  height: 1080            # used when orientation: custom
+  fps: 30
+  video_codec: libx265    # CPU fallback codec (used when GPU is off/unavailable)
+  pixel_format: yuv420p
+
+# --- GPU acceleration (NVIDIA) ---
+# All settings degrade gracefully: if the GPU/feature isn't available the
+# pipeline automatically falls back to CPU.
+acceleration:
+  gpu: true               # master switch for all GPU offload
+  encoder: hevc_nvenc     # hevc_nvenc (GPU h265) | h264_nvenc (GPU h264) | cpu (uses target.video_codec)
+  nvenc_preset: p5        # p1 (fastest) .. p7 (best quality)
+  decode: true            # use NVDEC (-hwaccel cuda) to decode source videos
+  whisper_device: auto    # auto | cuda | cpu  (caption timing)
+  whisper_compute: auto   # auto | float16 | int8_float16 | int8
+  extract_workers: 10      # parallel ffmpeg processes for clip extraction (raise if CPU/GPU headroom allows)
+
+# --- Clip selection ---
+clips:
+  # WHERE within each source video to start a clip:
+  #   uniform  — evenly-spaced windows across the full video
+  #   random   — random start times (still respects edge_padding)
+  #   scene    — cut on detected scene changes (not yet implemented)
+  #   motion   — cut on detected motion peaks (not yet implemented)
+  #   manifest — read exact in/out times from a manifest file (not yet implemented)
+  segment_decider: random
+
+  # WHAT ORDER the extracted clips appear in the final video:
+  #   source_alpha — group all clips from the same source file together, sources sorted A→Z
+  #   random       — shuffle all clips completely at random
+  #   interleave   — round-robin across sources: clip1 from src A, clip1 from src B, clip2 from src A, ...
+  #   manifest     — use order specified in a manifest file (not yet implemented)
+  order_decider: random
+
+  clip_length_seconds: 7       # length of each extracted clip
+  clips_per_video: 1           # how many clips to pull from each source video
+  edge_padding_seconds: 10    # skip this much at start/end of each source (avoid intros/black frames)
+
+  # Limit how many source videos can be drawn from any single subdirectory.
+  # Prevents a large folder from dominating the output. Sampled randomly each run.
+  # Comment out (or remove) to use all videos from every subdirectory.
+  max_from_subdirectory: 10
+
+# --- Duration policy ---
+# narration_drives: final video length == narration length.
+# Clips are looped/extended to cover the full narration.
+duration:
+  mode: narration_drives   # narration_drives | clips_drive | pad_shorter
+
+  # Split the story into multiple shorter videos of roughly this length (seconds).
+  # Uses floor division so the last clip absorbs the remainder instead of
+  # creating a very short final clip (e.g. 2:37 story at 30s → 5 videos,
+  # last one being 37s rather than a separate 7s clip).
+  # Uncomment to enable; leave commented out to produce one video per story.
+  # segment_length_seconds: 30
+
+  # Merge the last segment into the previous if shorter than this (seconds).
+  # Defaults to 50% of segment_length_seconds when omitted.
+  # segment_min_seconds: 15
+
+# --- Text to speech ---
+tts:
+  # Which TTS engine to use for narration.
+  #   piper      — runs locally on your machine, no API key needed, requires a voice model file
+  #   kokoro     — alias for piper (same setup)
+  #   openai     — OpenAI cloud TTS, requires OPENAI_API_KEY or tts.api_key
+  #   elevenlabs — ElevenLabs cloud TTS, requires ELEVEN_API_KEY or tts.api_key
+  engine: kokoro
+
+  # (piper / kokoro only) Path to the downloaded .onnx voice model file.
+  # Download voices from: https://huggingface.co/rhasspy/piper-voices
+  model: voices/en_US-lessac-medium.onnx
+
+  # Which voice to use. Meaning depends on the engine:
+  #   openai:     alloy (neutral) | echo (male) | fable (warm male) |
+  #               onyx (deep male) | nova (female) | shimmer (soft female)
+  #   elevenlabs: the voice_id string from your ElevenLabs dashboard
+  #   piper:      not used — voice is determined by tts.model above
+  voice: alloy
+
+  # Narration playback speed multiplier. 1.0 = normal, 1.2 = 20% faster, 0.9 = slightly slower.
+  speed: 1.5
+
+  # (openai only) Which OpenAI TTS model to use.
+  #   tts-1     — faster, lower latency, standard quality (default)
+  #   tts-1-hd  — slower, noticeably higher audio quality
+  # tts_model: tts-1
+
+  # API key for cloud engines (openai / elevenlabs).
+  # Leave commented out if you set OPENAI_API_KEY or ELEVEN_API_KEY as environment variables.
+  # api_key: ""
+
+# --- Captions (burned into the video) ---
+captions:
+  enabled: true
+  style: subtitle            # tiktok (word-by-word pop) | subtitle (line-by-line)
+  timing_source: whisper   # whisper | tts (use engine timings if available)
+  whisper_model: base      # tiny | base | small | medium | large-v3
+  font: Arial
+  font_size: 96
+  # primary_color: "&H00FFFFFF"   # white (ASS BGR hex)
+  # highlight_color: "&H0000FFFF" # yellow highlight for the active word
+  primary_color: "#FF00FF"   # Magenta 
+  highlight_color: "#F8C8DC" # Pastel Pink
+  outline: 4
+  position: bottom         # center | bottom | top
+
+# --- Audio mixing ---
+audio:
+  keep_source_audio: true
+  normalize_source: true       # level source clips to a consistent loudness
+  source_duck_db: -18          # clip audio level (dB relative to normalized; negative = quieter)
+  narration_gain_db: 5         # TTS narration level (dB; 0 = unchanged)
+  music_gain_db: -10     # background music level (dB; negative = quieter)
+
+# --- Background music ---
+music:
+  enabled: true
+  # Path to a single audio file or a folder of audio files (.mp3 .wav .flac .m4a .ogg .aac).
+  # When a folder is given, one track is chosen at random each run.
+  input_path: music/
+
+# --- Output encoding (web-friendly) ---
+encode:
+  crf: 28                  # quality: lower = better/larger; H.265 CRF 28 ≈ H.264 CRF 23 in quality
+  preset: medium           # ultrafast..veryslow (speed vs compression)
+  faststart: true          # move moov atom to front for web streaming
+  audio_codec: aac
+  audio_bitrate: 192k
+
+# --- Upload (deferred — local only for now) ---
+upload:
+  enabled: false
+  target: local            # local | youtube | tiktok

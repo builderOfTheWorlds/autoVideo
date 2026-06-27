@@ -1,0 +1,19 @@
+# Core
+PyYAML==6.0.2
+yt-dlp
+
+# Speech-to-text for caption timing
+faster-whisper==1.2.1
+# GPU (CUDA) acceleration for Whisper. NVENC/NVDEC do NOT need these.
+nvidia-cublas-cu12
+nvidia-cudnn-cu12
+
+# Text-to-speech (local-first; pick what you use)
+# piper-tts — NOT pip-installable on Windows (piper-phonemize has no Windows wheel).
+#   run.ps1 -Install downloads the standalone piper.exe binary automatically.
+# kokoro                  # optional alternative local TTS
+# elevenlabs==1.9.0      # optional cloud TTS
+# openai==1.51.0         # optional cloud TTS
+
+# Note: ffmpeg + ffprobe must be installed separately and on PATH.
+#   winget install --id Gyan.FFmpeg -e

@@ -1,0 +1,32 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Working + output artifacts
+clips/
+work/
+output/
+
+# Source media (don't commit large binaries)
+input/*
+!input/.gitkeep
+
+# TTS voice models
+*.onnx
+*.onnx.json
+
+# Scan cache (regenerated automatically)
+.cache/
+
+# Story scripts (personal content — never commit)
+stories/*
+!stories/.gitkeep
+
+# NSFW content directories (local only, never commit)
+.nsfw*/
+._nsfw*/
+/.nsfw_music
